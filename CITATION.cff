@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below, and cite the Human Protein Atlas and the data sets you query."
+title: "protein-atlas-skill: the Human Protein Atlas as a local database for AI coding agents"
+type: software
+authors:
+  - family-names: Mann
+    given-names: Matthias
+    affiliation: "Max Planck Institute of Biochemistry"
+version: 1.0.0
+date-released: 2026-11-27
+license: Apache-2.0
+repository-code: "https://github.com/MannLabs/protein-atlas-skill"
+keywords:
+  - proteomics
+  - Human Protein Atlas
+  - DuckDB
+  - AI agents
+  - Claude Code
