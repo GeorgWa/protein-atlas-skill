@@ -1,5 +1,7 @@
 # Protein Atlas skill
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24583185.svg)](https://doi.org/10.5281/zenodo.24583185)
+
 Ask the Human Protein Atlas questions in plain language, from your own laptop, through an AI coding agent.
 
 The skill has four parts:
@@ -31,6 +33,7 @@ Set `HPA_ROOT` to keep the snapshot somewhere other than `~/LocalData/protein_at
 
 ## Cite
 
+- This software: Mann M. protein-atlas-skill: the Human Protein Atlas as a local database for AI coding agents. Zenodo, 2026. https://doi.org/10.5281/zenodo.24583185 (all versions; v1.0.0 is 10.5281/zenodo.24583186).
 - Human Protein Atlas, proteinatlas.org (data under CC BY 4.0; state the atlas version you used).
 - Weiss C, …, Mann M. A cell type-resolved proteomic atlas of the human body. bioRxiv, 2026.
 
