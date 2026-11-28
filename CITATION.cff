@@ -6,8 +6,8 @@ authors:
   - family-names: Mann
     given-names: Matthias
     affiliation: "Max Planck Institute of Biochemistry"
-version: 1.0.0
-date-released: 2026-11-27
+version: 1.0.1
+date-released: 2026-11-28
 license: Apache-2.0
 repository-code: "https://github.com/MannLabs/protein-atlas-skill"
 keywords:
