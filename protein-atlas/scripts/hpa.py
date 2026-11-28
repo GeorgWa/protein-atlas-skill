@@ -10,6 +10,7 @@
   uv run hpa.py enriched oocytes --data dvp   # proteins highest in one cell type / tissue
   uv run hpa.py compare cell                  # our MS vs matched single-cell RNA
   uv run hpa.py compare tissue                # our bulk MS vs RNA tissue consensus
+  uv run hpa.py compare ihc                   # antibody staining vs our bulk MS (18 IHC -> 19 MS tissues)
   uv run hpa.py sql "select ... from dvp_cell_type ..."
 
 Genes are given as symbol or ENSG id. Intensities are MS intensities as the atlas
@@ -34,10 +35,35 @@ SETS = {
     "rna_cell": ("rna_single_cell_type", "Cell type", "nCPM", "nCPM"),
 }
 
+# Antibody (IHC) tissue -> bulk MS tissue(s), where the names differ. The atlas annotates
+# staining for "Small intestine"; the bulk MS proteome has ileum and jejunum. Weiss et al.
+# map it to both. All other tissues match by lower-case name. Result for HPA 25.1 and 26.0:
+# 18 IHC tissues cover 19 MS tissues; only "blood vessel" has no IHC counterpart.
+IHC_TO_MS = {"small intestine": ("ileum", "jejunum")}
+
+# Version of the atlas that Weiss et al. analyzed; the snapshot is usually newer.
+PAPER_HPA_VERSION = "25.1"
+
+
+def add_ihc_ms_view(db: duckdb.DuckDBPyConnection) -> None:
+    """Temporary view ihc_ms_tissue(ihc_tissue, ms_tissue): use it to join normal_ihc_data with ms_tissue."""
+    pairs = ", ".join(f"('{i}', '{m}')" for i, ms in IHC_TO_MS.items() for m in ms)
+    db.execute(f"""create or replace temp view ihc_ms_tissue as
+        select distinct lower(i.Tissue) as ihc_tissue, m.Tissue as ms_tissue
+        from (select distinct Tissue from normal_ihc_data) i
+        join ms_tissue_tissues m on lower(m.Tissue) = lower(i.Tissue)
+        union
+        select v.ihc_tissue, m.Tissue
+        from (values {pairs}) v(ihc_tissue, ms_tissue)
+        join ms_tissue_tissues m on lower(m.Tissue) = v.ms_tissue
+        where v.ihc_tissue in (select lower(Tissue) from normal_ihc_data)""")
+
 
 def connect() -> duckdb.DuckDBPyConnection:
     cur = (ROOT / "CURRENT").read_text().strip()
-    return duckdb.connect(str(ROOT / cur / "hpa.duckdb"), read_only=True)
+    db = duckdb.connect(str(ROOT / cur / "hpa.duckdb"), read_only=True)
+    add_ihc_ms_view(db)
+    return db
 
 
 def show(db, sql: str, params=None, title: str | None = None) -> None:
@@ -78,6 +104,10 @@ def ensg(db, gene: str) -> tuple[str, str]:
 
 def cmd_info(db, a) -> None:
     show(db, "select tbl, n_rows, n_cols, hpa_version, strftime(downloaded, '%d-%b-%Y') as downloaded from _meta")
+    v = db.execute("select any_value(hpa_version) from _meta").fetchone()[0]
+    if v != PAPER_HPA_VERSION:
+        print(f"\nNote: this snapshot is HPA {v}; Weiss et al. analyzed HPA {PAPER_HPA_VERSION}. Trends hold, "
+              "but exact numbers can differ from the paper. Say so when comparing with it.")
 
 
 def cmd_gene(db, a) -> None:
@@ -156,7 +186,32 @@ def _spearman(db, src: str, by: str, x: str, y: str, min_n: int) -> str:
         select k, count(*) as n, corr(rx, ry) as rho from r group by k having count(*) >= {min_n}"""
 
 
+def cmd_compare_ihc(db) -> None:
+    """Antibody staining against bulk MS detection, per reliability and staining level."""
+    show(db, """select m.Tissue as ms_tissue, coalesce(string_agg(v.ihc_tissue, ', '), '(no IHC tissue)') as ihc_tissue
+                from ms_tissue_tissues m left join ihc_ms_tissue v on v.ms_tissue = m.Tissue
+                group by 1 order by (count(v.ihc_tissue) = 0) desc, 1""", title="Tissue matching (ihc_ms_tissue)")
+    n_ihc, n_ms = db.execute("select count(distinct ihc_tissue), count(distinct ms_tissue) from ihc_ms_tissue").fetchone()
+    print(f"\n{n_ihc} IHC tissues matched to {n_ms} MS tissues.")
+    # Staining level per gene and IHC tissue = strongest call in any cell type of that tissue.
+    show(db, """with ihc as (select Gene, lower(Tissue) as t, any_value(Reliability) as rel,
+                        max(case Level when 'High' then 3 when 'Medium' then 2 when 'Low' then 1 else 0 end) as lvl
+                        from normal_ihc_data group by 1, 2),
+                j as (select i.rel, i.lvl, m.Intensity from ihc i
+                      join ihc_ms_tissue v on v.ihc_tissue = i.t
+                      join ms_tissue m on m.Gene = i.Gene and m.Tissue = v.ms_tissue)
+                select rel as reliability,
+                       case lvl when 3 then 'High' when 2 then 'Medium' when 1 then 'Low' else 'Not detected' end as ihc_level,
+                       count(*) as pairs, round(100.0 * count(Intensity) / count(*), 1) as pct_ms_detected
+                from j group by rel, lvl
+                order by case rel when 'Enhanced' then 1 when 'Supported' then 2 when 'Approved' then 3 else 4 end, lvl desc""",
+         title="Gene and tissue pairs: share detected by bulk MS, by antibody reliability and staining level")
+
+
 def cmd_compare(db, a) -> None:
+    if a.level == "ihc":
+        cmd_compare_ihc(db)
+        return
     if a.level == "cell":
         src = ('select Gene, "Cell type name" as w, Intensity as p, "Matched nCPM" as r '
                'from dvp_cell_type_group_data where Intensity is not null and "Matched nCPM" is not null')
@@ -192,7 +247,7 @@ def main() -> None:
     p = sub.add_parser("profile"); p.add_argument("gene"); p.add_argument("--data", default="dvp", choices=[*SETS, "ihc"])
     p = sub.add_parser("enriched"); p.add_argument("where"); p.add_argument("--data", default="dvp", choices=list(SETS))
     p.add_argument("--fold", type=float, default=5.0); p.add_argument("--top", type=int, default=30)
-    p = sub.add_parser("compare"); p.add_argument("level", choices=["cell", "tissue"]); p.add_argument("--min-n", type=int, default=8)
+    p = sub.add_parser("compare"); p.add_argument("level", choices=["cell", "tissue", "ihc"]); p.add_argument("--min-n", type=int, default=8)
     p = sub.add_parser("sql"); p.add_argument("query")
     a = ap.parse_args()
     db = connect()

@@ -17,14 +17,19 @@ uv run hpa.py profile GFAP --data dvp    # dvp | ms_tissue | rna_tissue | rna_ce
 uv run hpa.py enriched oocytes --data dvp --fold 5 --top 30
 uv run hpa.py compare cell               # our MS vs matched single-cell RNA
 uv run hpa.py compare tissue             # our bulk MS vs RNA tissue consensus
+uv run hpa.py compare ihc                # antibody staining vs our bulk MS (18 IHC -> 19 MS tissues)
 uv run hpa.py sql "select ..."           # anything else; table list in references/tables.md
 uv run hpa_snapshot.py                   # rebuild for a new atlas release (about 1 min, 0.8 GB)
 ```
 
 If the snapshot is missing, run `hpa_snapshot.py` first. For one gene's full current entry or image links, fetch `https://www.proteinatlas.org/<ENSG>.json` (136 summary fields; the MS values themselves are only in the tables).
 
+Skill version 1.0.1 (28-Nov-2026): atlas version note; IHC "small intestine" mapped to ileum and jejunum (`ihc_ms_tissue`, tested).
+
 ## Our data in the atlas
 Entered in HPA 25.1 (25-May-2026). Source: Weiss C et al., "A cell type-resolved proteomic atlas of the human body" (bioRxiv, May 2026). One healthy female donor.
+
+**Atlas version.** Weiss et al. analyzed HPA 25.1; the snapshot is the version `hpa.py info` reports (26.0 when this was written). Trends hold, but exact numbers can differ from the paper. Never compare a snapshot number one to one with a number in the paper; when you put them side by side, name both versions.
 
 | Atlas section | Tables | Content |
 |---|---|---|
@@ -44,7 +49,8 @@ Not ours: Tiannan Guo's ProteinTalks-DB (43 normal tissues, 25 cancers; added in
 4. **One donor.** Our data has no biological replicates across people; replicates in `*_sample_data` are technical.
 5. **Intensities are linear and comparable within one data set only.** Compare a protein across cell types, or rank proteins within a cell type; never compare DVP intensities with bulk-tissue intensities or with Guo's data directly.
 6. **Units:** nTPM (bulk RNA), nCPM (single-cell RNA), pg/L (blood). Tissue names are lower case in MS and RNA tables and capitalized in the IHC table; join on `lower()`.
-7. **State the atlas version** (`hpa.py info`) and cite the atlas plus Weiss et al. for our data.
+   **Antibody against bulk MS:** join through the view `ihc_ms_tissue(ihc_tissue, ms_tissue)`, which `hpa.py` creates on every connection. It maps the IHC tissue "Small intestine" to both ileum and jejunum, as Weiss et al. do, so 18 IHC tissues cover 19 MS tissues; blood vessel has no IHC counterpart. A plain name join finds only 17.
+7. **State the atlas version** (`hpa.py info`) and cite the atlas plus Weiss et al. for our data. When comparing with the paper, say that it used HPA 25.1.
 8. Start a new analysis on ten known proteins (ALB, GFAP, ZP3, GCG, PADI6, …) before any genome-wide query.
 
 ## Reference results (HPA 26.0, 11-Nov-2026; reproduce with `compare`)
@@ -54,7 +60,7 @@ Protein versus RNA, Spearman, pairs where the protein was detected:
 - Bulk tissues, across genes: 0.28 (colon) to 0.42 (liver); within a gene: median 0.30 (6,361 genes).
 - Bulk ileum and jejunum have no RNA counterpart in the consensus table (it has small intestine and duodenum).
 
-Antibody against our bulk MS, share of gene and tissue pairs detected at High / Medium / Low / no staining: Enhanced 78 / 70 / 57 / 27%; Supported 67 / 64 / 62 / 30%; Approved 48 / 46 / 42 / 29%; Uncertain 33 / 31 / 29 / 27%.
+Antibody against our bulk MS (`compare ihc`; 18 IHC tissues, 19 MS tissues, 248,999 gene and tissue pairs; HPA 26.0, 28-Nov-2026), share of pairs detected at High / Medium / Low / no staining: Enhanced 78 / 69 / 57 / 28%; Supported 68 / 64 / 62 / 30%; Approved 49 / 47 / 42 / 29%; Uncertain 33 / 31 / 29 / 27%.
 
 RNA and protein peak in the same cell type for 24% of detected genes. Secreted proteins that accumulate away from their RNA after blood correction: small filtered proteins in proximal tubules (CFD, RNASE2, LYZ, RNASE6), adiponectin in cardiomyocytes, liver-made proteins in vascular smooth muscle (LECT2, APCS, ANG, AMBP).
 

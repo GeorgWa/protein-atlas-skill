@@ -36,10 +36,12 @@ where d."Cell type" = 'hepatocytes' and p."Secretome location" = 'Secreted to bl
 order by d.Intensity desc limit 30;
 ```
 
-Antibody says High, our MS says not detected, in the same tissue (candidates for antibody problems or MS blind spots):
+Antibody says High, our MS says not detected, in the same tissue (candidates for antibody problems or MS blind spots). Join through `ihc_ms_tissue` (a view `hpa.py` creates; IHC "Small intestine" maps to ileum and jejunum, 18 IHC tissues to 19 MS tissues):
 ```sql
-select i."Gene name", i.Tissue, i."Cell type", i.Reliability
-from normal_ihc_data i join ms_tissue m on m.Gene = i.Gene and lower(i.Tissue) = m.Tissue
+select i."Gene name", i.Tissue, v.ms_tissue, i."Cell type", i.Reliability
+from normal_ihc_data i
+join ihc_ms_tissue v on v.ihc_tissue = lower(i.Tissue)
+join ms_tissue m on m.Gene = i.Gene and m.Tissue = v.ms_tissue
 where i.Level = 'High' and m.Intensity is null order by i.Reliability, i."Gene name";
 ```
 

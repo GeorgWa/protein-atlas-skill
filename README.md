@@ -31,6 +31,17 @@ To use it with an agent, put the `protein-atlas` folder where your agent looks f
 
 Set `HPA_ROOT` to keep the snapshot somewhere other than `~/LocalData/protein_atlas`.
 
+## Test
+
+```bash
+uv run --python 3.12 --with duckdb --with pytest pytest protein-atlas/tests -q
+```
+
+## Changes
+
+- **1.0.1** (28-Nov-2026). `hpa.py info` notes that Weiss et al. analyzed HPA 25.1, so numbers from a newer snapshot can differ from the paper. The antibody (IHC) tissue "Small intestine" now maps to both ileum and jejunum of the bulk MS proteome, as in the paper: 18 IHC tissues cover 19 MS tissues (view `ihc_ms_tissue`, new command `hpa.py compare ihc`, test in `protein-atlas/tests`).
+- **1.0.0** (26-Nov-2026). First public version.
+
 ## Cite
 
 - This software: Mann M. protein-atlas-skill: the Human Protein Atlas as a local database for AI coding agents. Zenodo, 2026. https://doi.org/10.5281/zenodo.24583185 (all versions; v1.0.0 is 10.5281/zenodo.24583186).
